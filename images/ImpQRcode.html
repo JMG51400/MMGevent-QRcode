@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MMGévent — Impression QR Code</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400;1,600&family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    /* ===== RESET ===== */
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --gold: #c9a961;
+      --gold-light: #e2c07d;
+      --gold-dim: rgba(201,169,97,0.15);
+      --gold-border: rgba(201,169,97,0.25);
+      --navy: #060d28;
+      --navy-mid: #0a1535;
+      --text-bright: #f0ece0;
+      --text-muted: #8b95b0;
+      --text-mid: #c9d1d9;
+      --transition: 0.3s cubic-bezier(0.4,0,0.2,1);
+    }
+
+    /* ===== SCREEN LAYOUT ===== */
+    body {
+      font-family: 'Montserrat', sans-serif;
+      background: var(--navy);
+      color: var(--text-mid);
+      min-height: 100vh;
+    }
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background: rgba(4,9,22,0.82);
+      z-index: 0; pointer-events: none;
+    }
+    .stars { position: fixed; inset: 0; pointer-events: none; z-index: 1; }
+    .star {
+      position: absolute; width: 1.5px; height: 1.5px;
+      background: rgba(255,255,255,0.7); border-radius: 50%;
+      animation: twinkle 3s infinite ease-in-out;
+    }
+    @keyframes twinkle {
+      0%,100% { opacity: 0.1; transform: scale(1); }
+      50%      { opacity: 0.9; transform: scale(1.3); }
+    }
+
+    .screen-wrapper {
+      position: relative; z-index: 2;
+      display: grid;
+      grid-template-columns: 420px 1fr;
+      min-height: 100vh;
+    }
+
+    /* ===== CONFIG PANEL (left) ===== */
+    .config-panel {
+      background: rgba(6,13,40,0.6);
+      border-right: 1px solid var(--gold-border);
+      backdrop-filter: blur(8px);
+      padding: 40px 32px;
+      overflow-y: auto;
+      position: sticky;
+      top: 0; height: 100vh;
+    }
+
+    .config-header { margin-bottom: 36px; }
+    .config-header .eyebrow {
+      font-size: 10px; font-weight: 600;
+      letter-spacing: 4px; text-transform: uppercase;
+      color: var(--gold); opacity: 0.8; margin-bottom: 10px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .config-header h1 {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 28px; font-weight: 300;
+      color: var(--text-bright); line-height: 1.2;
+    }
+    .config-header h1 em { font-style: italic; color: var(--gold); }
+
+    .divider-line {
+      border: none; border-top: 1px solid var(--gold-border); margin: 28px 0;
+    }
+
+    .field-group { margin-bottom: 20px; }
+    .field-label {
+      display: block;
+      font-size: 10px; font-weight: 600;
+      letter-spacing: 2.5px; text-transform: uppercase;
+      color: var(--gold); opacity: 0.8; margin-bottom: 8px;
+    }
+    .field-input, .field-select, .field-textarea {
+      width: 100%;
+      padding: 11px 14px;
+      background: rgba(201,169,97,0.04);
+      border: 1px solid var(--gold-border);
+      border-radius: 4px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 13px; font-weight: 300;
+      color: var(--text-bright);
+      outline: none;
+      transition: border-color var(--transition);
+    }
+    .field-input::placeholder,
+    .field-textarea::placeholder { color: var(--text-muted); }
+    .field-input:focus,
+    .field-select:focus,
+    .field-textarea:focus { border-color: var(--gold); }
+    .field-select {
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23c9a961' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      padding-right: 36px;
+      cursor: pointer;
+    }
+    .field-select option { background: var(--navy-mid); color: var(--text-bright); }
+    .field-textarea { resize: vertical; min-height: 72px; line-height: 1.7; }
+
+    /* Toggle row */
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 0;
+    }
+    .toggle-label {
+      font-size: 12px; font-weight: 300; color: var(--text-muted);
+      display: flex; align-items: center; gap: 8px;
+    }
+    .toggle-label i { color: var(--gold); font-size: 11px; }
+    .toggle {
+      position: relative; width: 40px; height: 22px; cursor: pointer;
+    }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-track {
+      position: absolute; inset: 0;
+      background: rgba(201,169,97,0.15);
+      border: 1px solid var(--gold-border);
+      border-radius: 22px;
+      transition: background var(--transition);
+    }
+    .toggle-track::after {
+      content: ''; position: absolute;
+      top: 2px; left: 2px;
+      width: 16px; height: 16px;
+      background: var(--text-muted);
+      border-radius: 50%;
+      transition: transform var(--transition), background var(--transition);
+    }
+    .toggle input:checked + .toggle-track { background: var(--gold-dim); border-color: var(--gold); }
+    .toggle input:checked + .toggle-track::after { transform: translateX(18px); background: var(--gold); }
+
+    /* URL field */
+    .url-row {
+      display: flex;
+      border: 1px solid var(--gold-border);
+      border-radius: 4px; overflow: hidden;
+    }
+    .url-row input {
+      flex: 1; padding: 11px 12px;
+      background: rgba(201,169,97,0.04);
+      border: none; outline: none;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 12px; color: var(--text-bright);
+    }
+    .url-row input::placeholder { color: var(--text-muted); }
+    .url-row button {
+      padding: 0 16px;
+      background: var(--gold); border: none;
+      color: var(--navy);
+      font-family: 'Montserrat', sans-serif;
+      font-size: 10px; font-weight: 700;
+      letter-spacing: 1.5px; text-transform: uppercase;
+      cursor: pointer; white-space: nowrap;
+      transition: background var(--transition);
+    }
+    .url-row button:hover { background: var(--gold-light); }
+
+    /* Print button */
+    .print-btn {
+      width: 100%; padding: 14px;
+      background: var(--gold); border: none;
+      color: var(--navy);
+      font-family: 'Montserrat', sans-serif;
+      font-size: 11px; font-weight: 700;
+      letter-spacing: 2px; text-transform: uppercase;
+      border-radius: 4px; cursor: pointer;
+      transition: background var(--transition), box-shadow var(--transition);
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      margin-top: 8px;
+    }
+    .print-btn:hover {
+      background: var(--gold-light);
+      box-shadow: 0 4px 20px rgba(201,169,97,0.3);
+    }
+
+    .hint-text {
+      font-size: 11px; font-weight: 300;
+      color: var(--text-muted); line-height: 1.8;
+      margin-top: 8px;
+    }
+
+    /* ===== PREVIEW PANEL (right) ===== */
+    .preview-panel {
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      padding: 48px 32px;
+      position: relative; z-index: 2;
+    }
+
+    .preview-label {
+      font-size: 10px; font-weight: 600;
+      letter-spacing: 3px; text-transform: uppercase;
+      color: var(--text-muted); margin-bottom: 24px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .preview-label::before,
+    .preview-label::after {
+      content: ''; flex: 1; height: 1px;
+      background: var(--gold-border); max-width: 60px;
+    }
+
+    /* ===== THE PRINT SHEET ===== */
+    .print-sheet {
+      width: 210mm;
+      min-height: 297mm;
+      background: #fff;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 20px 80px rgba(0,0,0,0.6), 0 0 0 1px rgba(201,169,97,0.2);
+    }
+
+    /* Sheet background texture */
+    .sheet-bg {
+      position: absolute; inset: 0;
+      background:
+        radial-gradient(ellipse 70% 40% at 50% 0%, rgba(201,169,97,0.07) 0%, transparent 60%),
+        radial-gradient(ellipse 50% 30% at 50% 100%, rgba(201,169,97,0.05) 0%, transparent 60%);
+      pointer-events: none;
+    }
+
+    /* Corner ornaments */
+    .corner { position: absolute; width: 28px; height: 28px; }
+    .corner-tl { top: 14px; left: 14px; border-top: 1.5px solid #c9a961; border-left: 1.5px solid #c9a961; }
+    .corner-tr { top: 14px; right: 14px; border-top: 1.5px solid #c9a961; border-right: 1.5px solid #c9a961; }
+    .corner-bl { bottom: 14px; left: 14px; border-bottom: 1.5px solid #c9a961; border-left: 1.5px solid #c9a961; }
+    .corner-br { bottom: 14px; right: 14px; border-bottom: 1.5px solid #c9a961; border-right: 1.5px solid #c9a961; }
+
+    /* Sheet sections */
+    .sheet-top {
+      width: 100%; padding: 36px 40px 28px;
+      text-align: center;
+      position: relative; z-index: 1;
+    }
+
+    .sheet-brand {
+      font-family: 'Montserrat', sans-serif;
+      font-size: 9px; font-weight: 600;
+      letter-spacing: 5px; text-transform: uppercase;
+      color: #c9a961; margin-bottom: 24px; opacity: 0.7;
+    }
+
+    .sheet-event-type {
+      display: inline-block;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 9px; font-weight: 700;
+      letter-spacing: 4px; text-transform: uppercase;
+      color: #c9a961;
+      border: 1px solid rgba(201,169,97,0.35);
+      padding: 5px 16px;
+      border-radius: 2px;
+      margin-bottom: 18px;
+    }
+
+    .sheet-names {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 42px; font-weight: 300;
+      color: #1a1206;
+      line-height: 1.1;
+      margin-bottom: 6px;
+    }
+    .sheet-names em { font-style: italic; color: #c9a961; }
+
+    .sheet-ampersand {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 28px; font-style: italic;
+      color: #c9a961; margin: 0 10px;
+    }
+
+    .sheet-ornament-line {
+      display: flex; align-items: center;
+      justify-content: center; gap: 12px;
+      margin: 16px 0;
+    }
+    .sheet-ornament-line .ol { flex: 1; max-width: 80px; height: 1px; background: rgba(201,169,97,0.4); }
+    .sheet-ornament-line .od { color: #c9a961; font-size: 12px; }
+
+    .sheet-meta {
+      display: flex; align-items: center;
+      justify-content: center; gap: 24px;
+      flex-wrap: wrap; margin-top: 4px;
+    }
+    .sheet-meta-item {
+      display: flex; align-items: center; gap: 6px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 10px; font-weight: 400;
+      letter-spacing: 1.5px; text-transform: uppercase;
+      color: #6a6050;
+    }
+    .sheet-meta-item i { color: #c9a961; font-size: 9px; }
+
+    /* Middle QR section */
+    .sheet-middle {
+      width: 100%; padding: 0 40px;
+      display: flex; flex-direction: column;
+      align-items: center;
+      position: relative; z-index: 1;
+      flex: 1; justify-content: center;
+      gap: 20px;
+    }
+
+    .sheet-invite-text {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 19px; font-style: italic;
+      color: #7a6a50; text-align: center;
+      margin-bottom: 0; line-height: 1.75;
+      max-width: 370px;
+    }
+
+    .qr-frame {
+      position: relative;
+      padding: 16px;
+      border: 1px solid rgba(201,169,97,0.3);
+      background: #fff;
+    }
+    .qr-frame::before, .qr-frame::after {
+      content: '';
+      position: absolute;
+      width: 12px; height: 12px;
+      border-color: #c9a961; border-style: solid;
+    }
+    .qr-frame::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+    .qr-frame::after  { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+
+    #print-qr { display: flex; align-items: center; justify-content: center; }
+
+    .qr-caption {
+      margin-top: 14px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 9px; font-weight: 600;
+      letter-spacing: 3px; text-transform: uppercase;
+      color: #9a8870; text-align: center;
+    }
+
+    /* Bottom */
+    .sheet-bottom {
+      width: 100%; padding: 20px 40px 32px;
+      text-align: center; position: relative; z-index: 1;
+    }
+    .sheet-bottom-line {
+      width: 100%; height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(201,169,97,0.3), transparent);
+      margin-bottom: 16px;
+    }
+
+    .sheet-slogan {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 13px; font-style: italic;
+      color: #8a7a60; line-height: 1.6;
+    }
+    .sheet-mmg {
+      font-family: 'Montserrat', sans-serif;
+      font-size: 8px; font-weight: 600;
+      letter-spacing: 4px; text-transform: uppercase;
+      color: rgba(201,169,97,0.5); margin-top: 10px;
+    }
+
+    /* Image upload zone */
+    .img-upload-zone {
+      border: 1px dashed var(--gold-border);
+      border-radius: 4px;
+      background: rgba(201,169,97,0.03);
+      padding: 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all var(--transition);
+      position: relative;
+    }
+    .img-upload-zone:hover { border-color: var(--gold); background: var(--gold-dim); }
+    .img-upload-zone input[type="file"] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .img-upload-icon { font-size: 22px; color: var(--gold); opacity: 0.7; margin-bottom: 8px; }
+    .img-upload-text { font-size: 12px; font-weight: 300; color: var(--text-muted); line-height: 1.7; }
+    .img-upload-text strong { color: var(--text-mid); font-weight: 500; }
+
+    .img-preview-wrap {
+      margin-top: 10px;
+      position: relative;
+      display: none;
+    }
+    .img-preview-wrap img {
+      width: 100%; max-height: 140px; object-fit: cover;
+      border-radius: 4px; border: 1px solid var(--gold-border); display: block;
+    }
+    .img-remove-btn {
+      position: absolute; top: 6px; right: 6px;
+      background: rgba(6,13,40,0.85);
+      border: 1px solid var(--gold-border);
+      color: var(--gold); font-size: 11px;
+      width: 26px; height: 26px; border-radius: 4px;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      transition: background var(--transition);
+    }
+    .img-remove-btn:hover { background: rgba(201,169,97,0.2); }
+
+    /* Image on the sheet */
+    .sheet-img-wrap {
+      /* Width stays at 70% of sheet, centered — no bleed */
+      width: 70%;
+      margin: 0 auto 20px auto;
+      position: relative;
+      z-index: 1;
+      overflow: hidden;
+      display: none;           /* hidden until image loaded */
+      flex-shrink: 0;
+      border: 1px solid rgba(201,169,97,0.3);
+      /* Default aspect ratio 4:3 — overridden by JS per size */
+      aspect-ratio: 4 / 3;
+    }
+    .sheet-event-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center center;
+      display: block;
+    }
+
+    /* Image size selector */
+    .size-tabs {
+      display: flex; gap: 4px; margin-top: 10px;
+    }
+    .size-tab {
+      flex: 1; padding: 7px 4px;
+      background: rgba(201,169,97,0.04);
+      border: 1px solid var(--gold-border);
+      border-radius: 4px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 10px; font-weight: 600;
+      letter-spacing: 1px; text-transform: uppercase;
+      color: var(--text-muted); cursor: pointer;
+      transition: all var(--transition); text-align: center;
+    }
+    .size-tab.active, .size-tab:hover {
+      background: var(--gold-dim); border-color: var(--gold); color: var(--gold);
+    }
+    /* ===== LOGO ON SHEET ===== */
+    .sheet-logo {
+      position: absolute;
+      z-index: 5;
+    }
+    .sheet-logo-tl {
+      top: 20px; left: 20px;
+      width: 56px; height: 56px;
+    }
+    .sheet-logo-br {
+      bottom: 20px; right: 20px;
+      width: 56px; height: 56px;
+    }
+    .sheet-logo img {
+      width: 200%; height: 200%;
+      object-fit: contain; object-position: center;
+      display: block;
+    }
+
+    /* ===== RESPONSIVE ===== */
+      .screen-wrapper { grid-template-columns: 1fr; }
+      .config-panel { position: static; height: auto; }
+      .preview-panel { padding: 32px 16px; }
+      .print-sheet { width: 95vw; min-height: auto; }
+    }
+
+    /* ===== PRINT STYLES ===== */
+    @media print {
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+
+      body { background: #fff !important; }
+      body::before { display: none; }
+      .stars { display: none; }
+      .screen-wrapper { display: block; }
+      .config-panel { display: none !important; }
+      .preview-panel {
+        padding: 0; display: block;
+        background: transparent;
+      }
+      .preview-label { display: none; }
+
+      .print-sheet {
+        width: 210mm; min-height: 297mm;
+        box-shadow: none !important;
+        page-break-after: always;
+        margin: 0; padding: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div class="stars" id="stars"></div>
+
+<div class="screen-wrapper">
+
+  <!-- ══════════ CONFIG PANEL ══════════ -->
+  <aside class="config-panel">
+    <div class="config-header">
+      <div class="eyebrow"><i class="fa-solid fa-sliders"></i> Configuration</div>
+      <h1>Personnalisez votre<br><em>feuille d'impression</em></h1>
+    </div>
+
+    <!-- Type d'événement -->
+    <div class="field-group">
+      <label class="field-label"><i class="fa-solid fa-star" style="color:var(--gold);font-size:9px;margin-right:4px"></i> Type d'événement</label>
+      <select class="field-select" id="eventType" onchange="syncEventType()">
+        <option value="">— Choisir ou saisir ci-dessous —</option>
+        <option value="Mariage">Mariage</option>
+        <option value="Anniversaire">Anniversaire</option>
+        <option value="Soirée">Soirée</option>
+        <option value="Baptême">Baptême</option>
+        <option value="Communion">Communion</option>
+        <option value="Baby Shower">Baby Shower</option>
+        <option value="EVJF">EVJF</option>
+        <option value="EVG">EVG</option>
+        <option value="Retraite">Retraite</option>
+        <option value="Autre">✏️ Autre (saisir ci-dessous)</option>
+      </select>
+      <input class="field-input" id="eventTypeCustom" type="text"
+        placeholder="Ou saisissez librement…" style="margin-top:8px"
+        oninput="updatePreview()">
+    </div>
+
+    <hr class="divider-line">
+
+    <!-- Noms -->
+    <div class="field-group">
+      <label class="field-label"><i class="fa-solid fa-heart" style="color:var(--gold);font-size:9px;margin-right:4px"></i> Nom / Prénom principal</label>
+      <input class="field-input" id="name1" type="text" placeholder="Sophie" oninput="updatePreview()">
+    </div>
+
+    <div class="field-group" id="name2-group">
+      <div class="toggle-row" style="margin-bottom:8px">
+        <span class="toggle-label"><i class="fa-solid fa-user-plus"></i> Ajouter un 2e nom</span>
+        <label class="toggle">
+          <input type="checkbox" id="toggleName2" onchange="toggleName2Field()">
+          <span class="toggle-track"></span>
+        </label>
+      </div>
+      <input class="field-input" id="name2" type="text" placeholder="Lucas"
+        style="display:none" oninput="updatePreview()">
+    </div>
+
+    <hr class="divider-line">
+
+    <!-- Date & Lieu -->
+    <div class="field-group">
+      <label class="field-label"><i class="fa-solid fa-calendar" style="color:var(--gold);font-size:9px;margin-right:4px"></i> Date</label>
+      <input class="field-input" id="eventDate" type="date" oninput="updatePreview()">
+    </div>
+
+    <div class="field-group">
+      <label class="field-label"><i class="fa-solid fa-location-dot" style="color:var(--gold);font-size:9px;margin-right:4px"></i> Lieu / Salle</label>
+      <input class="field-input" id="eventVenue" type="text"
+        placeholder="Château des Jardins, Reims" oninput="updatePreview()">
+    </div>
+
+    <!-- Image -->
+    <div class="field-group">
+      <label class="field-label"><i class="fa-solid fa-image" style="color:var(--gold);font-size:9px;margin-right:4px"></i> Photo / Image (optionnel)</label>
+      <div class="img-upload-zone" id="imgUploadZone">
+        <input type="file" id="imgFileInput" accept="image/*" onchange="handleImageUpload(event)">
+        <div class="img-upload-icon"><i class="fa-solid fa-image"></i></div>
+        <p class="img-upload-text"><strong>Cliquez ou glissez</strong> une photo<br><span style="font-size:11px;opacity:0.7">JPG · PNG · WebP</span></p>
+      </div>
+      <div class="img-preview-wrap" id="imgPreviewWrap">
+        <img id="imgPreviewThumb" src="" alt="Aperçu">
+        <button class="img-remove-btn" onclick="removeImage()" title="Supprimer"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <!-- Size selector -->
+      <div class="size-tabs" id="imgSizeTabs" style="display:none">
+        <div class="size-tab active" data-size="small" onclick="setImgSize('small')">Petite</div>
+        <div class="size-tab" data-size="medium" onclick="setImgSize('medium')">Moyenne</div>
+        <div class="size-tab" data-size="large" onclick="setImgSize('large')">Grande</div>
+      </div>
+    </div>
+
+    <hr class="divider-line">
+
+    <!-- Slogan -->
+    <div class="field-group">
+      <label class="field-label"><i class="fa-solid fa-quote-left" style="color:var(--gold);font-size:9px;margin-right:4px"></i> Slogan / Message</label>
+      <textarea class="field-textarea" id="slogan"
+        placeholder="Scannez ce code et partagez vos plus beaux souvenirs de cette soirée inoubliable…"
+        oninput="updatePreview()"></textarea>
+    </div>
+
+    <hr class="divider-line">
+
+    <!-- QR URL -->
+    <div class="field-group">
+      <label class="field-label"><i class="fa-solid fa-qrcode" style="color:var(--gold);font-size:9px;margin-right:4px"></i> Lien pour le QR Code</label>
+      <div class="url-row">
+        <input id="qrUrl" type="url" placeholder="https://photos.google.com/share/…"
+          oninput="generatePrintQR()">
+        <button onclick="generatePrintQR()"><i class="fa-solid fa-rotate"></i></button>
+      </div>
+      <p class="hint-text">Lien de partage Google Photos ou URL de votre page de dépôt photos.</p>
+    </div>
+
+    <hr class="divider-line">
+
+    <button class="print-btn" onclick="window.print()">
+      <i class="fa-solid fa-print"></i> Imprimer la feuille
+    </button>
+    <p class="hint-text" style="text-align:center;margin-top:10px">
+      Format A4 · 1 page · Qualité optimale recommandée
+    </p>
+
+  </aside>
+
+  <!-- ══════════ PREVIEW PANEL ══════════ -->
+  <section class="preview-panel">
+    <div class="preview-label">Aperçu avant impression</div>
+
+    <!-- THE SHEET -->
+    <div class="print-sheet" id="printSheet">
+      <div class="sheet-bg"></div>
+
+      <!-- Corners -->
+      <div class="corner corner-tl"></div>
+      <div class="corner corner-tr"></div>
+      <div class="corner corner-bl"></div>
+      <div class="corner corner-br"></div>
+
+      <!-- LOGO haut gauche — images/logo.png -->
+      <div class="sheet-logo sheet-logo-tl">
+        <img src="images/logo2.png" alt="MMGévent Logo">
+      </div>
+
+      <!-- LOGO bas droit — images/logoseul.png -->
+      <div class="sheet-logo sheet-logo-br">
+        <img src="images/logo1.png" alt="MMGévent Logo">
+      </div>
+
+      <!-- TOP -->
+      <div class="sheet-top">
+        <div class="sheet-brand">MMGévent &nbsp;✦&nbsp; Souvenirs</div>
+
+        <div class="sheet-event-type" id="p-event-type">Mariage</div>
+
+        <div class="sheet-names" id="p-names">
+          <em>Sophie</em> <span class="sheet-ampersand" id="p-ampersand">&</span> <em>Lucas</em>
+        </div>
+
+        <div class="sheet-ornament-line">
+          <div class="ol"></div>
+          <div class="od">✦</div>
+          <div class="ol"></div>
+        </div>
+
+        <div class="sheet-meta">
+          <div class="sheet-meta-item" id="p-date-item">
+            <i class="fa-regular fa-calendar"></i>
+            <span id="p-date">14 Juin 2025</span>
+          </div>
+          <div class="sheet-meta-item" id="p-venue-item">
+            <i class="fa-solid fa-location-dot"></i>
+            <span id="p-venue">Château des Jardins, Reims</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- MIDDLE -->
+      <div class="sheet-middle">
+
+        <p class="sheet-invite-text" id="p-slogan">
+          Scannez ce code et partagez vos plus beaux souvenirs de ce moment inoubliable…
+        </p>
+
+        <!-- Photo — UNDER slogan, ABOVE QR -->
+        <div class="sheet-img-wrap" id="p-img-wrap">
+          <img class="sheet-event-img" id="p-event-img" src="" alt="">
+        </div>
+
+        <div class="qr-frame">
+          <div id="print-qr"></div>
+        </div>
+
+        <div class="qr-caption">Scannez pour partager vos photos</div>
+      </div>
+
+      <!-- BOTTOM -->
+      <div class="sheet-bottom">
+        <div class="sheet-bottom-line"></div>
+        <div class="sheet-mmg">MMGévent &nbsp;·&nbsp; mmgevent.fr</div>
+      </div>
+    </div>
+    <!-- /print-sheet -->
+
+  </section>
+
+</div><!-- /screen-wrapper -->
+
+<script>
+  // ── Image upload ──
+  let currentImgSize = 'medium';
+  // Each size = { width as % of sheet, aspect ratio }
+  const imgSizeMap = {
+    small:  { width: '50%',  ratio: '4 / 3' },
+    medium: { width: '70%',  ratio: '4 / 3' },
+    large:  { width: '88%',  ratio: '16 / 9' }
+  };
+
+  function loadImageFile(file) {
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+      const dataUrl = ev.target.result;
+      document.getElementById('imgPreviewThumb').src = dataUrl;
+      document.getElementById('imgPreviewWrap').style.display = 'block';
+      document.getElementById('imgUploadZone').style.display = 'none';
+      document.getElementById('imgSizeTabs').style.display = 'flex';
+      const sheetImg  = document.getElementById('p-event-img');
+      const sheetWrap = document.getElementById('p-img-wrap');
+      sheetImg.src = dataUrl;
+      sheetWrap.style.display = 'block';
+      applyImgSize();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function handleImageUpload(e) {
+    loadImageFile(e.target.files[0]);
+  }
+
+  function removeImage() {
+    document.getElementById('imgPreviewThumb').src = '';
+    document.getElementById('imgPreviewWrap').style.display = 'none';
+    document.getElementById('imgUploadZone').style.display = 'block';
+    document.getElementById('imgSizeTabs').style.display = 'none';
+    document.getElementById('imgFileInput').value = '';
+    document.getElementById('p-event-img').src = '';
+    document.getElementById('p-img-wrap').style.display = 'none';
+  }
+
+  function setImgSize(size) {
+    currentImgSize = size;
+    document.querySelectorAll('.size-tab').forEach(t =>
+      t.classList.toggle('active', t.dataset.size === size)
+    );
+    applyImgSize();
+  }
+
+  function applyImgSize() {
+    const wrap = document.getElementById('p-img-wrap');
+    const cfg  = imgSizeMap[currentImgSize];
+    wrap.style.width       = cfg.width;
+    wrap.style.aspectRatio = cfg.ratio;
+    // Reset any inline height/maxHeight to let aspect-ratio take over
+    wrap.style.height      = '';
+    wrap.style.maxHeight   = '';
+  }
+
+  // ── Logo upload ──
+  window.addEventListener('DOMContentLoaded', function() {
+    const zone = document.getElementById('imgUploadZone');
+
+    zone.addEventListener('dragover', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      zone.style.borderColor = 'var(--gold)';
+      zone.style.background  = 'var(--gold-dim)';
+    });
+
+    zone.addEventListener('dragleave', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      zone.style.borderColor = '';
+      zone.style.background  = '';
+    });
+
+    zone.addEventListener('drop', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      zone.style.borderColor = '';
+      zone.style.background  = '';
+      const file = e.dataTransfer.files[0];
+      loadImageFile(file);
+    });
+  });
+
+
+  const starsEl = document.getElementById('stars');
+  for (let i = 0; i < 100; i++) {
+    const s = document.createElement('div');
+    s.className = 'star';
+    s.style.left = Math.random() * 100 + '%';
+    s.style.top  = Math.random() * 100 + '%';
+    s.style.animationDelay = Math.random() * 3 + 's';
+    s.style.animationDuration = (2 + Math.random() * 3) + 's';
+    starsEl.appendChild(s);
+  }
+
+  // ── QR ──
+  let qrObj = null;
+  function generatePrintQR() {
+    const url = document.getElementById('qrUrl').value.trim() || window.location.href;
+    const container = document.getElementById('print-qr');
+    container.innerHTML = '';
+    qrObj = new QRCode(container, {
+      text: url,
+      width: 160, height: 160,
+      colorDark: '#1a1206',
+      colorLight: '#ffffff',
+      correctLevel: QRCode.CorrectLevel.M
+    });
+  }
+  generatePrintQR();
+
+  // ── syncEventType: select → custom field ──
+  function syncEventType() {
+    const sel = document.getElementById('eventType').value;
+    const custom = document.getElementById('eventTypeCustom');
+    if (sel && sel !== 'Autre') {
+      custom.value = '';
+      custom.placeholder = sel + ' sélectionné';
+    } else {
+      custom.placeholder = 'Ou saisissez librement…';
+    }
+    updatePreview();
+  }
+
+  // ── toggle 2nd name ──
+  function toggleName2Field() {
+    const checked = document.getElementById('toggleName2').checked;
+    const f = document.getElementById('name2');
+    f.style.display = checked ? 'block' : 'none';
+    if (!checked) f.value = '';
+    updatePreview();
+  }
+
+  // ── Format date ──
+  function formatDate(str) {
+    if (!str) return '';
+    const d = new Date(str + 'T12:00:00');
+    return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
+  // ── Live preview ──
+  function updatePreview() {
+    // Event type
+    const sel    = document.getElementById('eventType').value;
+    const custom = document.getElementById('eventTypeCustom').value.trim();
+    const evType = custom || sel || 'Événement';
+    document.getElementById('p-event-type').textContent = evType.replace(/^[^\s]+\s/, '').toUpperCase();
+
+    // Names
+    const n1 = document.getElementById('name1').value.trim();
+    const n2 = document.getElementById('name2').value.trim();
+    const ampEl = document.getElementById('p-ampersand');
+    const namesEl = document.getElementById('p-names');
+
+    if (n1 || n2) {
+      if (n1 && n2) {
+        namesEl.innerHTML = `<em>${n1}</em> <span class="sheet-ampersand">&amp;</span> <em>${n2}</em>`;
+      } else {
+        namesEl.innerHTML = `<em>${n1 || n2}</em>`;
+      }
+    } else {
+      namesEl.innerHTML = `<em>Prénom(s)</em>`;
+    }
+
+    // Date
+    const dateStr = formatDate(document.getElementById('eventDate').value);
+    const dateItem = document.getElementById('p-date-item');
+    document.getElementById('p-date').textContent = dateStr || '–';
+    dateItem.style.display = dateStr ? 'flex' : 'none';
+
+    // Venue
+    const venue = document.getElementById('eventVenue').value.trim();
+    const venueItem = document.getElementById('p-venue-item');
+    document.getElementById('p-venue').textContent = venue || '–';
+    venueItem.style.display = venue ? 'flex' : 'none';
+
+    // Slogan
+    const slogan = document.getElementById('slogan').value.trim();
+    const sloganEl = document.getElementById('p-slogan');
+    sloganEl.textContent = slogan || 'Scannez ce code et partagez vos plus beaux souvenirs de cette soirée inoubliable…';
+    sloganEl.style.display = 'block';
+  }
+
+  // Init
+  updatePreview();
+</script>
+</body>
+</html>
